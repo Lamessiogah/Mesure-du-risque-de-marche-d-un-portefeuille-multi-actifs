@@ -1,0 +1,30 @@
+Données : 2514 séances du 2016-01-04 au 2025-12-31
+Prévisions : 2013 jours x 6 modèles en 12 s
+     modele  niveau  exceptions  attendues   p_uc  p_ind   p_cc  verdict
+0      hist    0.95         120     100.65  0.054  0.000  0.000   rejeté
+1      hist    0.99          31      20.13  0.024  0.000  0.000   rejeté
+2      norm    0.95         109     100.65  0.399  0.000  0.000   rejeté
+3      norm    0.99          48      20.13  0.000  0.000  0.000   rejeté
+4      ewma    0.95         110     100.65  0.346  0.227  0.309  accepté
+5      ewma    0.99          45      20.13  0.000  0.097  0.000   rejeté
+6   mc_norm    0.95         107     100.65  0.520  0.000  0.000   rejeté
+7   mc_norm    0.99          49      20.13  0.000  0.000  0.000   rejeté
+8      mc_t    0.95         118     100.65  0.084  0.000  0.000   rejeté
+9      mc_t    0.99          41      20.13  0.000  0.000  0.000   rejeté
+10      fhs    0.95         111     100.65  0.297  0.247  0.297  accepté
+11      fhs    0.99          25      20.13  0.293  0.038  0.067  partiel
+    modele     Z2    zone  ES_moyenne  perte_moy_au_dela_VaR
+0     hist -0.457    vert       0.021                  0.020
+1     norm -1.045  orange       0.016                  0.019
+2     ewma -0.768  orange       0.015                  0.016
+3  mc_norm -1.043  orange       0.016                  0.019
+4     mc_t -0.791  orange       0.018                  0.019
+5      fhs -0.185    vert       0.020                  0.017
+    modele                       nom   VaR95    VaR99    ES975     ES99
+0     hist                Historique  8247.0  13437.0  16156.0  22427.0
+1     norm      Paramétrique normale  8905.0  12858.0  12925.0  14824.0
+2     ewma         Paramétrique EWMA  6662.0   9422.0   9469.0  10795.0
+3  mc_norm        Monte-Carlo normal  8948.0  12962.0  12957.0  14771.0
+4     mc_t     Monte-Carlo Student-t  8150.0  14702.0  15636.0  20531.0
+5      fhs  Historique filtrée (FHS)  6600.0  11366.0  12485.0  17280.0
+Terminé.

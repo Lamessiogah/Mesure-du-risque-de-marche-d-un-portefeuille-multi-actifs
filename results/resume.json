@@ -1,0 +1,50 @@
+{
+  "qualite_donnees": {
+    "lignes_brutes": "2514",
+    "dates_dupliquees": "0",
+    "prix_non_positifs": "0",
+    "valeurs_manquantes": "0",
+    "valeurs_reportees": "0",
+    "lignes_finales": "2514",
+    "debut": "2016-01-04",
+    "fin": "2025-12-31"
+  },
+  "n_rendements_extremes": 21,
+  "periode_backtest": [
+    "2017-12-28",
+    "2025-12-31"
+  ],
+  "jours_backtest": 2013,
+  "nu_student_derniere_fenetre": 4.2688782262846106,
+  "mc_convergence": {
+    "500": {
+      "moyenne": 0.012699358677881871,
+      "ecart_type": 0.0008563070465057199
+    },
+    "1000": {
+      "moyenne": 0.01273918150100652,
+      "ecart_type": 0.0005860020146893401
+    },
+    "2000": {
+      "moyenne": 0.012753746969401831,
+      "ecart_type": 0.00047538395796052483
+    },
+    "5000": {
+      "moyenne": 0.01283075876812866,
+      "ecart_type": 0.0003206337536681733
+    },
+    "10000": {
+      "moyenne": 0.012831455495457342,
+      "ecart_type": 0.00021129956157480573
+    },
+    "20000": {
+      "moyenne": 0.012852633825902854,
+      "ecart_type": 0.00015263566446742908
+    },
+    "50000": {
+      "moyenne": 0.012854635717471731,
+      "ecart_type": 0.00010474117765418901
+    }
+  },
+  "var99_analytique_normale": 0.012858454030611085
+}
