@@ -1,0 +1,181 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{tcolorbox}
+\usepackage[export]{adjustbox}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{ok}{HTML}{2E8B47}
+\definecolor{warn}{HTML}{C77D00}
+\definecolor{ko}{HTML}{C62828}
+\definecolor{accent}{HTML}{1F5FAE}
+\graphicspath{{../figures/}}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=3pt}
+\newcommand{\VaR}{\mathrm{VaR}}
+\newcommand{\ES}{\mathrm{ES}}
+
+\title{\color{accent}\textbf{Mesure du risque de marché\\d'un portefeuille multi-actifs}\\[4pt]
+\large VaR historique, paramétrique et Monte-Carlo, Expected Shortfall\\et backtesting sur 2018--2025}
+\date{Décembre 2026}
+\author{\small Code, données et résultats reproductibles :\\ \href{https://github.com/Lamessiogah/mesure-du-risque-de-marche-d-un-portefeuille-multi-actifs}{\footnotesize\texttt{github.com/Lamessiogah/mesure-du-risque-de-marche-d-un-portefeuille-multi-actifs}}}
+
+\begin{document}
+\maketitle
+
+\begin{tcolorbox}[colback=accent!5,colframe=accent,title=\textbf{Synthèse}]
+\small
+\begin{itemize}[leftmargin=12pt]
+  \item \textbf{Portefeuille} : 1\,M\$ répartis sur 5 ETF (actions US 30\,\%, actions zone euro 20\,\%, obligations d'État US 30\,\%, Brent 10\,\%, or 10\,\%), cours journaliers réels 2016--2025 (2\,514 séances).
+  \item \textbf{Six modèles} de VaR/ES à un jour sont réestimés \emph{chaque jour} sur une fenêtre glissante de 500 séances, puis confrontés aux pertes réalisées du lendemain sur \textbf{2\,013 jours} (déc.~2017 -- déc.~2025, Covid-19, choc de taux 2022 et droits de douane 2025 inclus).
+  \item \textbf{La normalité est rejetée} : kurtosis en excès de 14,8 pour le portefeuille. Les VaR 99\,\% normales (paramétrique et Monte-Carlo) subissent 48--49 exceptions pour 20 attendues.
+  \item \textbf{Des queues épaisses ne suffisent pas} : la Monte-Carlo Student-t réduit les exceptions (41) mais reste rejetée, car les pertes arrivent \emph{en grappes}. Le test de Christoffersen rejette l'indépendance des exceptions pour tous les modèles à volatilité statique.
+  \item \textbf{Modèle recommandé : la simulation historique filtrée (FHS)}, qui combine queues empiriques et volatilité EWMA. Elle a 25 exceptions à 99\,\% (Kupiec $p=0{,}29$, couverture conditionnelle $p=0{,}07$), passe en zone verte de Bâle 73\,\% du temps sans jamais être rouge, et son ES 97,5\,\% passe le test d'Acerbi-Székely ($Z_2=-0{,}18$).
+  \item \textbf{Risque au 31/12/2025} : VaR 99\,\% (FHS) de 11\,366\,\$ et ES 97,5\,\% de 12\,485\,\$. Les actions portent \textbf{76\,\%} de la VaR pour 50\,\% du capital, alors que les obligations (30\,\% du capital) n'en portent que 4\,\%.
+\end{itemize}
+\end{tcolorbox}
+
+\section{Données et portefeuille}
+
+\paragraph{Univers.} Cinq ETF cotés à New York représentent les classes d'actifs demandées. Tous se négocient sur le même calendrier, ce qui évite les biais de synchronisation entre places :
+SPY (S\&P~500), EZU (MSCI EMU, actions de la zone euro en dollars), IEF (Treasuries 7--10 ans), BNO (contrats à terme sur le Brent, avec le roulement des échéances déjà intégré) et GLD (or physique).
+Les cours de clôture ajustés (dividendes et splits) proviennent de Yahoo Finance via \texttt{yfinance} et sont mis en cache dans \texttt{data/prices.csv}, ce qui rend le projet reproductible hors ligne.
+
+\paragraph{Nettoyage et mise en cohérence} (\texttt{src/mrisk/data.py}) : tri chronologique, suppression des doublons et des prix non positifs, report de la dernière valeur sur au plus 3 séances, puis alignement sur les dates communes aux cinq actifs. Sur la période, aucune anomalie n'a été corrigée (0 doublon, 0 valeur manquante). Un z-score robuste (médiane/MAD, seuil 8) signale 21 rendements extrêmes (mars 2020 pour l'essentiel, avril 2020 pour le Brent). Ils sont \emph{conservés} : ce sont précisément les événements qu'une mesure de risque doit capter.
+
+\paragraph{Hypothèses.} Investisseur en dollars, portefeuille de 1\,M\$ \emph{rebalancé quotidiennement} à poids constants. La perte du jour vaut donc $L_t=-V\,w^\top r_t$, avec $r_t$ les rendements simples. Horizon d'un jour.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{01_prix_base100.png}
+\caption{Les cinq actifs sur 2016--2025. Le Brent est de loin le plus volatil, avec une chute de 75\,\% du plus haut au plus bas.}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\adjustbox{max width=\linewidth}{\input{tables/stats.tex}}
+\caption{Statistiques des rendements journaliers 2016--2025 (annualisées sur 252 jours). Jarque-Bera rejette la normalité pour chaque série ($p<0{,}001$).}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{02_distribution.png}
+\caption{Le portefeuille diversifié reste fortement leptokurtique et asymétrique à gauche. Ses pires journées dépassent $-9\sigma$ sous l'hypothèse normale.}
+\end{figure}
+
+\paragraph{Dépendance.} La corrélation actions/obligations, négative de 2016 à 2020 (jusqu'à $-0{,}5$), devient \emph{positive} en 2022--2023 avec le resserrement monétaire. La couverture sur laquelle repose un portefeuille diversifié disparaît précisément pendant le choc. Les modèles à covariance statique estimée sur le passé sous-estiment alors le risque.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.42\linewidth]{03_correlations.png}\hfill
+\includegraphics[width=0.56\linewidth]{04_correlations_glissantes.png}
+\caption{Corrélations sur toute la période (gauche) et sur 126 jours glissants (droite).}
+\end{figure}
+
+\section{Méthodologie}
+
+Pour un niveau de confiance $\alpha$, $\VaR_\alpha$ est le quantile $\alpha$ de la perte et $\ES_\alpha=\mathbb{E}[L\mid L\ge \VaR_\alpha]$ la perte moyenne au-delà de ce quantile. Chaque jour $t$, les modèles sont estimés sur les 500 séances $[t-500,\,t-1]$ et prévoient la VaR/ES de $t$, sans information du jour $t$ (un test unitaire le vérifie). Les niveaux calculés sont 95\,\%, 97,5\,\% (niveau de l'ES dans FRTB) et 99\,\%.
+
+\begin{enumerate}[leftmargin=16pt]
+  \item \textbf{Historique} : quantile empirique des 500 pertes simulées $-w^\top r_s$.
+  \item \textbf{Paramétrique normale} : $\VaR_\alpha=-\mu_p+z_\alpha\sigma_p$ et $\ES_\alpha=-\mu_p+\sigma_p\,\varphi(z_\alpha)/(1-\alpha)$, avec $\sigma_p^2=w^\top\Sigma w$.
+  \item \textbf{Paramétrique EWMA} (RiskMetrics) : même formule, mais avec $\Sigma_{t+1}=\lambda\Sigma_t+(1-\lambda)r_tr_t^\top$, $\lambda=0{,}94$. Les observations récentes pèsent davantage.
+  \item \textbf{Monte-Carlo normal} : 10\,000 scénarios $r=\mu+LZ$ par jour, avec $LL^\top=\Sigma$ (Cholesky).
+  \item \textbf{Monte-Carlo Student-t} : $r=\mu+\sqrt{(\nu-2)/W}\,LZ$ avec $W\sim\chi^2_\nu$, ce qui conserve la covariance $\Sigma$. Les degrés de liberté $\nu=4+6/\kappa$ sont calibrés sur la kurtosis en excès $\kappa$ du portefeuille ($\nu=4{,}3$ sur la dernière fenêtre).
+  \item \textbf{Historique filtrée} (FHS, Barone-Adesi \emph{et al.}, 1999) : les rendements du portefeuille sont divisés par leur volatilité EWMA ex ante, $z_s=x_s/\hat\sigma_s$, puis multipliés par la volatilité prévue pour demain, $\hat\sigma_{t}$. Les scénarios gardent ainsi la forme empirique des queues tout en se réglant sur le régime de volatilité courant.
+\end{enumerate}
+
+\paragraph{Backtesting.} On note $I_t=\mathbf 1\{L_t>\VaR_t\}$, $x$ le nombre d'exceptions sur $T$ jours et $p=1-\alpha$.
+\begin{itemize}[leftmargin=12pt]
+\item \emph{Kupiec} (couverture non conditionnelle) : $LR_{uc}=-2\ln\frac{(1-p)^{T-x}p^{x}}{(1-\hat\pi)^{T-x}\hat\pi^{x}}\sim\chi^2_1$, avec $\hat\pi=x/T$.
+\item \emph{Christoffersen} (indépendance) : on compare une chaîne de Markov à probabilités $\pi_{01},\pi_{11}$ au modèle sans mémoire, $LR_{ind}\sim\chi^2_1$. La couverture conditionnelle est testée par $LR_{cc}=LR_{uc}+LR_{ind}\sim\chi^2_2$.
+\item \emph{Feux tricolores de Bâle} : nombre d'exceptions de la VaR 99\,\% sur 250 jours glissants, en zone verte (0--4), orange (5--9) ou rouge ($\ge10$).
+\item \emph{Acerbi-Székely} (ES) : $Z_2=1-\frac{1}{T(1-\alpha)}\sum_t\frac{L_tI_t}{\ES_t}$, d'espérance nulle si l'ES est juste. Les seuils sont $-0{,}70$ (orange, 5\,\%) et $-1{,}80$ (rouge, 0,01\,\%) à 97,5\,\%.
+\end{itemize}
+
+\section{Résultats du backtesting}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{05_var99_backtest.png}
+\caption{VaR 99\,\% prévue la veille et P\&L réalisé, 2\,013 jours. Les modèles statiques réagissent avec des mois de retard au choc de mars 2020, alors que l'EWMA et la FHS s'élargissent en quelques jours.}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\adjustbox{max width=\linewidth}{\input{tables/backtest_var.tex}}
+\caption{Tests de Kupiec, Christoffersen et de couverture conditionnelle (seuil 5\,\%). Le verdict « partiel » signifie que la couverture conditionnelle est acceptée mais qu'un sous-test est rejeté.}
+\end{table}
+
+\paragraph{Lecture.}
+\begin{itemize}[leftmargin=12pt]
+\item \textbf{À 95\,\%, la fréquence ne suffit pas à juger un modèle} : les six modèles ont un taux d'exceptions proche de 5\,\% (Kupiec non rejeté, ou de justesse pour l'historique). Pourtant, seuls l'EWMA et la FHS passent le test d'indépendance. Les quatre modèles à volatilité constante concentrent leurs exceptions dans les périodes de stress.
+\item \textbf{À 99\,\%, l'hypothèse normale cède} : la normale et la Monte-Carlo normale ont environ 2,4\,\% d'exceptions, soit plus du double de l'attendu. Les deux méthodes donnent des chiffres quasi identiques, ce qui est logique : pour un portefeuille linéaire, la Monte-Carlo normale ne fait que reproduire la formule fermée (voir la figure~\ref{fig:mc}). Son intérêt apparaît dès qu'on change la loi simulée.
+\item \textbf{Queues épaisses sans dynamique} (Student-t) : 41 exceptions, toujours rejetée. \textbf{Dynamique sans queues épaisses} (EWMA) : 45 exceptions, mais l'indépendance n'est plus rejetée ($p=0{,}10$). Les deux ingrédients sont nécessaires.
+\item \textbf{La FHS combine les deux} et seule elle passe Kupiec à 99\,\%. Le léger rejet de l'indépendance ($p=0{,}04$) vient de deux paires d'exceptions consécutives, lors du « Volmageddon » (2--5 février 2018) et des droits de douane (3--4 avril 2025). Ces chocs de un ou deux jours vont plus vite que l'ajustement de la volatilité EWMA.
+\item \textbf{Effet fantôme de la simulation historique} : sa VaR reste figée à environ 34\,k\$ pendant deux ans, puis chute d'un coup le 7 mars 2022, lorsque les journées de mars 2020 sortent de la fenêtre. C'est un comportement artificiel, que la FHS corrige.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{06_exceptions_cumulees.png}
+\caption{Exceptions cumulées de la VaR 99\,\%. Les marches verticales de 2020 et 2025 signalent des exceptions groupées.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{07_feux_bale.png}
+\caption{Zone réglementaire de Bâle au fil du temps. La FHS ne passe jamais en zone rouge ; les modèles normaux y restent environ un an après le Covid.}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\adjustbox{max width=\linewidth}{\input{tables/backtest_es.tex}}
+\caption{Backtest de l'ES 97,5\,\% (Acerbi-Székely $Z_2$) et part du temps en zone verte ou rouge de Bâle (VaR 99\,\%). Les ES normales sous-estiment la perte moyenne au-delà de la VaR (1,57\,\% prévus contre 1,87\,\% réalisés).}
+\end{table}
+
+\section{Risque du portefeuille au 31 décembre 2025}
+
+\begin{table}[H]\centering\small
+\adjustbox{max width=\linewidth}{\input{tables/var_latest.tex}}
+\caption{VaR et ES à un jour (en \$) sur la fenêtre des 500 dernières séances, pour 1\,M\$ investi. Monte-Carlo : 100\,000 scénarios.}
+\end{table}
+
+L'écart entre modèles est lui-même une information. Les modèles statiques gardent en mémoire la volatilité d'avril 2025 (droits de douane). L'EWMA, plus réactive, voit un marché calme en fin d'année, tandis que la FHS se règle sur ce régime calme sans perdre l'épaisseur des queues : son ES 99\,\% (17\,280\,\$) vaut 1,5 fois sa VaR 99\,\%, contre 1,15 fois sous l'hypothèse normale.
+
+\paragraph{Décomposition d'Euler.} Les contributions $\mathrm{CVaR}_i=w_i\,(\Sigma w)_i\,z_\alpha/\sigma_p$ (normale) et $\mathrm{CES}_i=\mathbb E[-w_ir_i\mid L\ge\VaR]$ (historique) se somment exactement au risque total. La somme des VaR 99\,\% de chaque ligne prise isolément atteint 21\,313\,\$, contre 13\,497\,\$ pour le portefeuille : la diversification réduit le risque de \textbf{37\,\%}.
+
+\begin{figure}[H]\centering
+\begin{minipage}{0.6\linewidth}\includegraphics[width=\linewidth]{08_contributions_risque.png}\end{minipage}\hfill
+\begin{minipage}{0.38\linewidth}\small\adjustbox{max width=\linewidth}{\input{tables/contrib.tex}}\end{minipage}
+\caption{Les actions portent l'essentiel du risque ; les obligations, à 30\,\% du capital, en portent moins de 5\,\%. En queue de distribution (ES), le poids du Brent augmente.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.75\linewidth]{09_convergence_mc.png}
+\caption{Convergence Monte-Carlo (200 répétitions par taille). Avec 10\,000 tirages, l'erreur-type sur la VaR 99\,\% est de 211\,\$ (1,6\,\%) ; elle décroît en $1/\sqrt N$. La valeur analytique est 12\,858\,\$.}
+\label{fig:mc}
+\end{figure}
+
+\section{Stress tests historiques}
+
+\begin{table}[H]\centering\small
+\adjustbox{max width=\linewidth}{\input{tables/stress.tex}}
+\caption{Épisodes rejoués sur l'allocation actuelle (poids constants).}
+\end{table}
+
+Le krach du Covid coûte 226\,k\$ en 24 séances, soit près de 20 fois la VaR 99\,\% FHS actuelle, et la pire journée ($-6{,}7\,\%$) représente 5,9 VaR 99\,\% FHS. En 2022, les obligations perdent 17\,\% en même temps que les actions : la diversification ne joue plus, et seule la hausse du Brent (+40\,\%) amortit le choc. Une VaR à un jour ne capte pas ces pertes cumulées sur plusieurs semaines : c'est le rôle des stress tests et de la VaR stressée.
+
+\section{Conclusion, limites et prolongements}
+
+Sur huit ans de données réelles, les modèles qui ignorent la dynamique de la volatilité, ou supposent la normalité, sous-estiment le risque extrême et produisent des exceptions groupées. La simulation historique filtrée est le seul modèle qui passe à la fois les tests de couverture à 99\,\% et le backtest de l'ES ; c'est le modèle recommandé pour ce portefeuille.
+
+\paragraph{Limites.} Horizon d'un jour (le passage à 10 jours par $\sqrt{10}$ suppose des rendements i.i.d.) ; poids constants ; pas de risque de change pour un investisseur en euros ; $\lambda$ fixé à 0,94 ; un seul $\nu$ pour la Student-t multivariée.
+
+\paragraph{Prolongements.} Volatilités GARCH(1,1) et corrélations dynamiques (DCC) ; VaR stressée calibrée sur 2020 ; horizons de liquidité FRTB ; copules pour la dépendance de queue ; version en euros avec facteur EUR/USD.
+
+\vspace{6pt}
+\noindent\small\textbf{Reproductibilité.} \texttt{pip install -r requirements.txt \&\& python main.py} régénère toutes les figures, tables et le fichier \texttt{results/}. Le pipeline complet tourne en moins de 30\,s, et 11 tests unitaires (\texttt{pytest}) valident les formules fermées, les statistiques de test et l'absence de biais d'anticipation.
+
+\end{document}
